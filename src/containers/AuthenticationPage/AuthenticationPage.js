@@ -13,6 +13,11 @@ import {
   isSignupEmailTakenError,
   isTooManyEmailVerificationRequestsError,
 } from '../../util/errors';
+import { parse } from '../../util/urlHelpers';
+import {
+  storeReferralDataToSession,
+  hasValidReferralLinkMaybe,
+} from '../../util/sessionStorageHelpers';
 
 import { login, authenticationInProgress, signup, signupWithIdp } from '../../ducks/auth.duck';
 import { isScrollingDisabled, manageDisableScrolling } from '../../ducks/ui.duck';
@@ -262,6 +267,14 @@ export const AuthenticationPageComponent = props => {
   const fromState = { state: { ...fromMaybe, ...userTypeMaybe } };
   const show404 = userType && !preselectedUserType;
 
+  const urlReferral = parse(location.search);
+
+  // Check if a referral ID exists in the URL
+  if (hasValidReferralLinkMaybe(urlReferral, userTypes)) {
+    // Store referral ID to session
+    storeReferralDataToSession(urlReferral);
+  }
+
   const user = ensureCurrentUser(currentUser);
   const currentUserLoaded = !!user.id;
   // We only want to show the email verification dialog in the signup
@@ -386,6 +399,7 @@ export const AuthenticationPageComponent = props => {
                   onSubmit={getHandleSubmitSignup({
                     submitSignup,
                     userFields,
+                    userTypes,
                   })}
                   inProgress={authInProgress}
                   termsAndConditions={termsAndConditions}
@@ -430,6 +444,7 @@ export const AuthenticationPageComponent = props => {
                   authInfo,
                   submitSingupWithIdp,
                   userFields,
+                  userTypes,
                 })}
                 termsAndConditions={termsAndConditions}
                 authInfo={authInfo}

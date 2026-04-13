@@ -2,6 +2,10 @@ import Cookies from 'js-cookie';
 
 import { isEmpty } from '../../util/common';
 import { pickUserFieldsData, addScopePrefix } from '../../util/userHelpers';
+import {
+  getStoredReferralDataFromSession,
+  pickReferralData,
+} from '../../util/sessionStorageHelpers';
 
 /**
  * Filters out configured user-field entries, returning only the remaining key/value pairs.
@@ -35,22 +39,35 @@ export const getNonUserFieldParams = (values, userFieldConfigs) => {
  * Returns an empty object when no extended data is provided.
  *
  * @param {Object} submitValues - Unhandled form submit values
- * @param {string} userType - The user type
+ * @param {string} userTypeID - The user type
+ * @param {Object} userTypeConfigs - Config for the selected user type
  * @param {Array} userFields - User field configurations
+ * @param {Object} referralData - Contains validated referral data from the URL
  * @returns {{ publicData: Object, privateData: Object, protectedData: Object } | {}}
  */
-export const getExtendedDataMaybe = (submitValues, userType, userFields) => {
+export const getExtendedDataMaybe = (
+  submitValues,
+  userTypeID,
+  userTypeConfigs,
+  userFields,
+  referralData
+) => {
+  const userTypeConfig = userTypeConfigs.find(config => {
+    return config.userType === userTypeID;
+  });
+
   return !isEmpty(submitValues)
     ? {
         publicData: {
-          userType,
-          ...pickUserFieldsData(submitValues, 'public', userType, userFields),
+          userType: userTypeID,
+          ...pickUserFieldsData(submitValues, 'public', userTypeID, userFields),
         },
         privateData: {
-          ...pickUserFieldsData(submitValues, 'private', userType, userFields),
+          ...pickUserFieldsData(submitValues, 'private', userTypeID, userFields),
+          ...pickReferralData(userTypeConfig, referralData?.sources),
         },
         protectedData: {
-          ...pickUserFieldsData(submitValues, 'protected', userType, userFields),
+          ...pickUserFieldsData(submitValues, 'protected', userTypeID, userFields),
           // If the form has any additional values, pass them forward as user's protected data
           ...getNonUserFieldParams(submitValues, userFields),
         },
@@ -67,9 +84,10 @@ export const getExtendedDataMaybe = (submitValues, userType, userFields) => {
  * @param {Array} params.userFields
  * @returns {(values: Object) => void}
  */
-export const getHandleSubmitSignup = ({ submitSignup, userFields }) => values => {
+export const getHandleSubmitSignup = ({ submitSignup, userFields, userTypes }) => values => {
   const { userType, email, password, fname, lname, displayName, ...rest } = values;
   const displayNameMaybe = displayName ? { displayName: displayName.trim() } : {};
+  const referralData = getStoredReferralDataFromSession();
 
   const submitParams = {
     email,
@@ -77,7 +95,7 @@ export const getHandleSubmitSignup = ({ submitSignup, userFields }) => values =>
     firstName: fname.trim(),
     lastName: lname.trim(),
     ...displayNameMaybe,
-    ...getExtendedDataMaybe(rest, userType, userFields),
+    ...getExtendedDataMaybe(rest, userType, userTypes, userFields, referralData),
   };
 
   submitSignup(submitParams);
@@ -93,7 +111,12 @@ export const getHandleSubmitSignup = ({ submitSignup, userFields }) => values =>
  * @param {Array} params.userFields
  * @returns {(values: Object) => void}
  */
-export const getHandleSubmitConfirm = ({ authInfo, submitSingupWithIdp, userFields }) => values => {
+export const getHandleSubmitConfirm = ({
+  authInfo,
+  submitSingupWithIdp,
+  userFields,
+  userTypes,
+}) => values => {
   const { idpToken, email, firstName, lastName, idpId } = authInfo;
 
   const {
@@ -116,7 +139,7 @@ export const getHandleSubmitConfirm = ({ authInfo, submitSingupWithIdp, userFiel
   };
 
   // Pass other values as extended data according to user field configuration
-  const extendedDataMaybe = getExtendedDataMaybe(rest, userType, userFields, true);
+  const extendedDataMaybe = getExtendedDataMaybe(rest, userType, userTypes, userFields, true);
 
   submitSingupWithIdp({
     idpToken,
