@@ -11,15 +11,10 @@ import { Form, H6, PrimaryButton, FieldSelect } from '../../../components';
 
 import EstimatedCustomerBreakdownMaybe from '../EstimatedCustomerBreakdownMaybe';
 import FieldDateAndTimeInput from './FieldDateAndTimeInput';
-
 import FetchLineItemsError from '../FetchLineItemsError/FetchLineItemsError.js';
 
 import css from './BookingTimeForm.module.css';
 
-// When the values of the form are updated we need to fetch
-// lineItems from this template's backend for the EstimatedTransactionMaybe
-// In case you add more fields to the form, make sure you add
-// the values here to the orderData object.
 const handleFetchLineItems = props => formValues => {
   const {
     listingId,
@@ -32,11 +27,8 @@ const handleFetchLineItems = props => formValues => {
   const startDate = bookingStartTime ? timestampToDate(bookingStartTime) : null;
   const endDate = bookingEndTime ? timestampToDate(bookingEndTime) : null;
 
-  // Note: we expect values bookingStartTime and bookingEndTime to be strings
-  // which is the default case when the value has been selected through the form
   const isStartBeforeEnd = bookingStartTime < bookingEndTime;
   const seatsMaybe = seatsEnabled && seats > 0 ? { seats: parseInt(seats, 10) } : {};
-
   const priceVariantMaybe = priceVariantName ? { priceVariantName } : {};
 
   if (bookingStartTime && bookingEndTime && isStartBeforeEnd && !fetchLineItemsInProgress) {
@@ -56,7 +48,6 @@ const handleFetchLineItems = props => formValues => {
 
 const onPriceVariantChange = props => value => {
   const { form: formApi, seatsEnabled } = props;
-
   formApi.batch(() => {
     formApi.change('bookingStartDate', null);
     formApi.change('bookingStartTime', null);
@@ -67,32 +58,14 @@ const onPriceVariantChange = props => value => {
   });
 };
 
-/**
- * A form for selecting booking time.
- *
- * @component
- * @param {Object} props
- * @param {string} [props.rootClassName] - Custom class that overrides the default class for the root element
- * @param {string} [props.className] - Custom class that extends the default class for the root element
- * @param {propTypes.money} props.price - The unit price of the listing
- * @param {boolean} props.isOwnListing - Whether the listing is owned by the current user
- * @param {propTypes.uuid} props.listingId - The ID of the listing
- * @param {Object} props.monthlyTimeSlots - The monthly time slots
- * @param {Function} props.onFetchTimeSlots - The function to fetch the time slots
- * @param {string} props.timeZone - The time zone of the listing (e.g. "America/New_York")
- * @param {Function} props.onFetchTransactionLineItems - The function to fetch the transaction line items
- * @param {Object} props.lineItems - The line items
- * @param {boolean} props.fetchLineItemsInProgress - Whether line items are being fetched
- * @param {propTypes.error} props.fetchLineItemsError - The error for fetching line items
- * @param {string} [props.startDatePlaceholder] - The placeholder text for the start date
- * @param {string} [props.endDatePlaceholder] - The placeholder text for the end date
- * @param {number} props.dayCountAvailableForBooking - Number of days available for booking
- * @param {string} props.marketplaceName - Name of the marketplace
- * @param {Array<Object>} [props.priceVariants] - The price variants
- * @param {ReactNode} [props.priceVariantFieldComponent] - The component to use for the price variant field
- * @param {boolean} props.isPublishedListing - Whether the listing is published
- * @returns {JSX.Element}
- */
+// Calcula las horas entre dos timestamps
+const calcHours = (startTime, endTime) => {
+  if (!startTime || !endTime) return 0;
+  const start = parseInt(startTime);
+  const end = parseInt(endTime);
+  return Math.max(0, (end - start) / (1000 * 60 * 60));
+};
+
 export const BookingTimeForm = props => {
   const intl = useIntl();
   const {
@@ -111,6 +84,8 @@ export const BookingTimeForm = props => {
   } = props;
 
   const [seatsOptions, setSeatsOptions] = useState([1]);
+  const [extraDays, setExtraDays] = useState([]);
+
   const initialValuesMaybe =
     priceVariants.length > 1 && preselectedPriceVariant
       ? { initialValues: { priceVariantName: preselectedPriceVariant?.name } }
@@ -119,6 +94,20 @@ export const BookingTimeForm = props => {
       : {};
 
   const classes = classNames(rootClassName || css.root, className);
+
+  const handleAddDay = () => {
+    setExtraDays(prev => [...prev, { id: Date.now(), startTime: null, endTime: null }]);
+  };
+
+  const handleRemoveDay = id => {
+    setExtraDays(prev => prev.filter(d => d.id !== id));
+  };
+
+  const handleExtraDayChange = (id, startTime, endTime) => {
+    setExtraDays(prev =>
+      prev.map(d => (d.id === id ? { ...d, startTime, endTime } : d))
+    );
+  };
 
   return (
     <FinalForm
@@ -146,21 +135,29 @@ export const BookingTimeForm = props => {
           finePrintComponent: FinePrint,
         } = formRenderProps;
 
-        const startTime = values?.bookingStartTime ? values.bookingStartTime : null;
-        const endTime = values?.bookingEndTime ? values.bookingEndTime : null;
+        const startTime = values?.bookingStartTime || null;
+        const endTime = values?.bookingEndTime || null;
         const startDate = startTime ? timestampToDate(startTime) : null;
         const endDate = endTime ? timestampToDate(endTime) : null;
         const priceVariantName = values?.priceVariantName || null;
 
-        // This is the place to collect breakdown estimation data. See the
-        // EstimatedCustomerBreakdownMaybe component to change the calculations
-        // for customized payment processes.
+        // Calcular horas totales de todos los días
+        const day1Hours = calcHours(startTime, endTime);
+        const extraHours = extraDays.reduce((total, d) => {
+          return total + calcHours(d.startTime, d.endTime);
+        }, 0);
+        const totalHours = day1Hours + extraHours;
+
+        // Precio por hora
+        const pricePerHour = unitPrice?.amount || 0;
+        const currency = unitPrice?.currency || 'EUR';
+
+        // Precio total en centimos
+        const totalAmount = Math.round(pricePerHour * totalHours);
+
         const breakdownData =
           startDate && endDate
-            ? {
-                startDate,
-                endDate,
-              }
+            ? { startDate, endDate }
             : null;
 
         const showEstimatedBreakdown =
@@ -180,33 +177,133 @@ export const BookingTimeForm = props => {
               />
             ) : null}
 
+            {/* DÍA 1 */}
             {monthlyTimeSlots && timeZone ? (
-              <FieldDateAndTimeInput
-                seatsEnabled={seatsEnabled}
-                setSeatsOptions={setSeatsOptions}
-                startDateInputProps={{
-                  label: intl.formatMessage({ id: 'BookingTimeForm.bookingStartTitle' }),
-                  placeholderText: startDatePlaceholder,
-                }}
-                endDateInputProps={{
-                  label: intl.formatMessage({ id: 'BookingTimeForm.bookingEndTitle' }),
-                  placeholderText: endDatePlaceholder,
-                }}
-                className={css.bookingDates}
-                listingId={listingId}
-                onFetchTimeSlots={onFetchTimeSlots}
-                monthlyTimeSlots={monthlyTimeSlots}
-                timeSlotsForDate={timeSlotsForDate}
-                values={values}
-                intl={intl}
-                form={form}
-                pristine={pristine}
-                disabled={isPriceVariationsInUse && !priceVariantName}
-                timeZone={timeZone}
-                dayCountAvailableForBooking={dayCountAvailableForBooking}
-                handleFetchLineItems={onHandleFetchLineItems}
-              />
+              <div className={css.dayBlock}>
+                <div className={css.dayBlockHeader}>
+                  <span className={css.dayBlockTitle}>
+                    <FormattedMessage id="BookingTimeForm.day1Title" defaultMessage="Día 1" />
+                  </span>
+                </div>
+                <FieldDateAndTimeInput
+                  seatsEnabled={seatsEnabled}
+                  setSeatsOptions={setSeatsOptions}
+                  startDateInputProps={{
+                    label: intl.formatMessage({ id: 'BookingTimeForm.bookingStartTitle' }),
+                    placeholderText: startDatePlaceholder,
+                  }}
+                  endDateInputProps={{
+                    label: intl.formatMessage({ id: 'BookingTimeForm.bookingEndTitle' }),
+                    placeholderText: endDatePlaceholder,
+                  }}
+                  className={css.bookingDates}
+                  listingId={listingId}
+                  onFetchTimeSlots={onFetchTimeSlots}
+                  monthlyTimeSlots={monthlyTimeSlots}
+                  timeSlotsForDate={timeSlotsForDate}
+                  values={values}
+                  intl={intl}
+                  form={form}
+                  pristine={pristine}
+                  disabled={isPriceVariationsInUse && !priceVariantName}
+                  timeZone={timeZone}
+                  dayCountAvailableForBooking={dayCountAvailableForBooking}
+                  handleFetchLineItems={onHandleFetchLineItems}
+                />
+              </div>
             ) : null}
+
+            {/* DÍAS EXTRA */}
+            {extraDays.map((day, index) => (
+              <div key={day.id} className={css.dayBlock}>
+                <div className={css.dayBlockHeader}>
+                  <span className={css.dayBlockTitle}>
+                    <FormattedMessage
+                      id="BookingTimeForm.dayNTitle"
+                      defaultMessage="Día {number}"
+                      values={{ number: index + 2 }}
+                    />
+                  </span>
+                  <button
+                    type="button"
+                    className={css.removeDayButton}
+                    onClick={() => handleRemoveDay(day.id)}
+                  >
+                    ✕ <FormattedMessage id="BookingTimeForm.removeDay" defaultMessage="Eliminar" />
+                  </button>
+                </div>
+                <FieldDateAndTimeInput
+                  seatsEnabled={seatsEnabled}
+                  setSeatsOptions={setSeatsOptions}
+                  startDateInputProps={{
+                    label: intl.formatMessage({ id: 'BookingTimeForm.bookingStartTitle' }),
+                    placeholderText: startDatePlaceholder,
+                  }}
+                  endDateInputProps={{
+                    label: intl.formatMessage({ id: 'BookingTimeForm.bookingEndTitle' }),
+                    placeholderText: endDatePlaceholder,
+                  }}
+                  className={css.bookingDates}
+                  listingId={listingId}
+                  onFetchTimeSlots={onFetchTimeSlots}
+                  monthlyTimeSlots={monthlyTimeSlots}
+                  timeSlotsForDate={timeSlotsForDate}
+                  values={values}
+                  intl={intl}
+                  form={form}
+                  pristine={pristine}
+                  disabled={isPriceVariationsInUse && !priceVariantName}
+                  timeZone={timeZone}
+                  dayCountAvailableForBooking={dayCountAvailableForBooking}
+                  handleFetchLineItems={(fv) => {
+                    const st = fv?.values?.bookingStartTime;
+                    const et = fv?.values?.bookingEndTime;
+                    handleExtraDayChange(day.id, st, et);
+                    onHandleFetchLineItems(fv);
+                  }}
+                  formId={`extraDay_${day.id}`}
+                />
+              </div>
+            ))}
+
+            {/* BOTÓN AÑADIR DÍA */}
+            {monthlyTimeSlots && timeZone && extraDays.length < 6 ? (
+              <button
+                type="button"
+                className={css.addDayButton}
+                onClick={handleAddDay}
+              >
+                + <FormattedMessage id="BookingTimeForm.addDay" defaultMessage="Añadir otro día" />
+              </button>
+            ) : null}
+
+            {/* RESUMEN DÍAS EXTRA */}
+{extraDays.length > 0 && totalHours > 0 && day1Hours > 0 ? (
+  <div className={css.totalPriceContainer}>
+    <div className={css.totalPriceRow}>
+      <span>Día 1</span>
+      <span>{day1Hours}h — {((pricePerHour * day1Hours) / 100).toFixed(2)} {currency}</span>
+    </div>
+    {extraDays.map((d, i) => {
+      const h = calcHours(d.startTime, d.endTime);
+      return h > 0 ? (
+        <div key={d.id} className={css.totalPriceRow}>
+          <span>Día {i + 2}</span>
+          <span>{h}h — {((pricePerHour * h) / 100).toFixed(2)} {currency}</span>
+        </div>
+      ) : null;
+    })}
+    <hr className={css.totalDivider} />
+    <div className={css.totalPriceRow}>
+      <strong>Total {totalHours}h</strong>
+      <strong>{(totalAmount / 100).toFixed(2)} {currency}</strong>
+    </div>
+    <div className={css.totalPriceNote}>
+      * La comisión final se calculará al confirmar la reserva
+    </div>
+  </div>
+) : null}
+
             {seatsEnabled ? (
               <FieldSelect
                 name="seats"

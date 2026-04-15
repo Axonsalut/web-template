@@ -87,3 +87,74 @@
     margin: 24px 0;
   }
 }
+.dayBlock {
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+
+.dayBlockHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.dayBlockTitle {
+  font-weight: bold;
+  font-size: 16px;
+}
+
+.removeDayButton {
+  background: none;
+  border: 1px solid #e0e0e0;
+  border-radius: 4px;
+  padding: 4px 10px;
+  cursor: pointer;
+  color: #e00;
+  font-size: 13px;
+}
+
+.removeDayButton:hover {
+  background: #fff0f0;
+}
+
+.addDayButton {
+  width: 100%;
+  padding: 12px;
+  margin-bottom: 16px;
+  background: none;
+  border: 2px dashed #e0e0e0;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 14px;
+  color: #4a4a4a;
+  transition: all 0.2s;
+}
+
+.addDayButton:hover {
+  border-color: #333;
+  background: #f9f9f9;
+}
+.totalPriceContainer {
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 16px;
+  background: #f9f9f9;
+}
+
+.totalPriceRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 0;
+  font-size: 14px;
+}
+.totalPriceNote {
+  font-size: 12px;
+  color: #888;
+  margin-top: 8px;
+  text-align: center;
+}
